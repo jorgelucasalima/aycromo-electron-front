@@ -119,7 +119,9 @@ jobs:
           $env:PATH += ";${env:ProgramFiles(x86)}\Inno Setup 6"
         }
         $version = (Get-Content package.json | ConvertFrom-Json).version
-        iscc /DAppVersion=$version build\windows\aycromo.iss
+        subst X: "$PWD\out\aycromo-win32-x64"
+        iscc /DAppVersion=$version /DSourceDir=X: build\windows\aycromo.iss
+        subst X: /D
 
     - name: Listar instaladores gerados
       shell: bash

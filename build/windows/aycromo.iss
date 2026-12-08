@@ -7,6 +7,13 @@
 ;
 ; Uso (no CI): iscc /DAppVersion=1.0.0 build\windows\aycromo.iss
 
+; SourceDir: pasta do app empacotado. No CI ela é mapeada numa unidade curta
+; (subst), porque alguns arquivos de licença do PyTorch passam do limite de 260
+; caracteres de caminho do Windows quando somados ao caminho do repositório.
+#ifndef SourceDir
+  #define SourceDir "..\..\out\aycromo-win32-x64"
+#endif
+
 #ifndef AppVersion
   #define AppVersion "1.0.0"
 #endif
@@ -42,7 +49,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
-Source: "..\..\out\aycromo-win32-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\Aycromo"; Filename: "{app}\aycromo.exe"
