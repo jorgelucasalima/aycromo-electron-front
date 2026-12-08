@@ -1,4 +1,13 @@
-name: Build Windows
+name: Build multiplataforma (Windows, Linux, macOS)
+
+# Gera os instaladores do Aycromo nos três sistemas operacionais:
+#   Windows -> aycromo-setup.exe (instalador) e .zip (portátil)
+#   Linux   -> .deb (Debian/Ubuntu)
+#   macOS   -> .dmg e .zip (Apple Silicon)
+#
+# O motor Python (PyInstaller) precisa ser compilado em cada sistema, por isso a
+# matriz. Em pull requests os instaladores ficam como artefatos do workflow; em
+# push na main eles também são publicados na release "latest".
 
 on:
   push:
@@ -10,13 +19,45 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    name: Build para Windows
-    runs-on: windows-latest
+    name: Build ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: Windows
+            artifact: aycromo-windows
+            # No Windows o PyTorch do PyPI já é a versão para CPU.
+            torch_index: ''
+            files: |
+              out/make/squirrel.windows/**/*.exe
+              out/make/zip/win32/**/*.zip
+          - os: ubuntu-22.04
+            label: Linux
+            artifact: aycromo-linux
+            # No Linux o PyTorch do PyPI traz CUDA (vários GB); a variante CPU
+            # mantém o .deb num tamanho distribuível.
+            torch_index: '--index-url https://download.pytorch.org/whl/cpu'
+            files: |
+              out/make/deb/**/*.deb
+          - os: macos-latest
+            label: macOS
+            artifact: aycromo-macos
+            torch_index: ''
+            files: |
+              out/make/*.dmg
+              out/make/zip/darwin/**/*.zip
 
     steps:
-    - name: Fazer Checkout do Repositório
+    - name: Checkout
       uses: actions/checkout@v4
 
     - name: Configurar Node.js
@@ -25,49 +66,69 @@ jobs:
         node-version: 20
         cache: 'npm'
 
-    - name: Instalar Dependências
+    - name: Configurar Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+
+    - name: Instalar ferramentas de empacotamento (Linux)
+      if: runner.os == 'Linux'
+      run: sudo apt-get update && sudo apt-get install -y fakeroot dpkg
+
+    - name: Instalar dependências do Node
       run: npm ci
 
-    - name: Recompilar Módulos Nativos para o Electron
-      run: npx electron-rebuild -f -w onnxruntime-node
-
-    - name: Configurar Python
-      uses: actions/setup-python@v4
-      with:
-        python-version: '3.10'
-
-    - name: Instalar Dependências do Python e PyInstaller
+    - name: Instalar dependências do motor Python
+      shell: bash
       run: |
-        pip install ultralytics onnxruntime opencv-python py-cpuinfo torch torchvision tqdm requests packaging filelock pyyaml
-        pip install pyinstaller
+        python -m pip install --upgrade pip
+        pip install torch torchvision ${{ matrix.torch_index }}
+        pip install -r src/scripts/requirements-engine.txt
 
-    - name: Compilar Scripts Python
+    - name: Compilar o motor Python (PyInstaller)
+      shell: bash
+      env:
+        AYCROMO_PYTHON: python
       run: npm run build:python
 
-    - name: Compilar e Empacotar (Electron Forge)
+    - name: Testar o motor compilado (detecção em uma imagem)
+      shell: bash
+      run: |
+        EXE=src/scripts/bin/aycromo_engine/aycromo_engine
+        [ "$RUNNER_OS" = "Windows" ] && EXE="$EXE.exe"
+        IMG=$(ls public/datasets/yolo/images/*.png | head -n 1)
+        "$EXE" detect best-yolo11.pt "$IMG" > engine-out.txt
+        grep -q '___JSON_START___' engine-out.txt
+        python -c "import json,re;t=open('engine-out.txt',encoding='utf8').read();j=json.loads(t.split('___JSON_START___')[1].split('___JSON_END___')[0]);r=list(j.values())[0];print('Cromossomos detectados:',r['count']);assert r['count']>0"
+
+    - name: Gerar instaladores (Electron Forge)
       run: npm run make
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-        WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        APPLE_ID: ${{ secrets.APPLE_ID }}
+        APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
+        APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
-    - name: Upload de Artefatos Gerados (Apenas Backup)
+    - name: Listar instaladores gerados
+      shell: bash
+      run: find out/make -type f -exec ls -lh {} \;
+
+    - name: Upload dos instaladores (artefato do workflow)
       uses: actions/upload-artifact@v4
       with:
-        name: aycromo-build-windows
-        path: |
-          out/make/**/*.zip
-        if-no-files-found: warn
+        name: ${{ matrix.artifact }}
+        path: ${{ matrix.files }}
+        if-no-files-found: error
+        retention-days: 14
+        compression-level: 0
 
-    - name: Publicar Instaladores na Release (Última Versão)
+    - name: Publicar na release "latest"
       uses: softprops/action-gh-release@v2
-      if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+      if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
       with:
         tag_name: "latest"
         name: "Aycromo - Versão Mais Recente (Automática)"
         prerelease: true
-        files: |
-          out/make/**/*.zip
+        files: ${{ matrix.files }}
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
