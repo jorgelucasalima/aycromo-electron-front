@@ -4,8 +4,8 @@ import React, { useState, useEffect } from 'react';
 const DATASETS_ESTATICOS = [
   { 
     id: 'ds-interno-yolo', 
-    name: 'Dataset Interno (YOLO Test)', 
-    path: 'assets/test/yolo', 
+    name: 'Dataset Interno (Padrão)', 
+    path: 'datasets/yolo/images', 
     type: 'local' 
   },
 ];
@@ -110,7 +110,7 @@ export default function Configuracoes() {
   };
 
   return (
-    <div className="p-4 min-h-screen bg-white">
+    <div className="p-4">
       <header className="mb-10">
         <h1 className="text-4xl font-extrabold text-gray-900 tracking-tight">Configurações</h1>
         <p className="text-gray-500 mt-2">Configurações de modelos e datasets para análise cromossômica.</p>

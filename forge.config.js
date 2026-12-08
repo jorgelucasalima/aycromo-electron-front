@@ -1,30 +1,33 @@
 const { FusesPlugin } = require('@electron-forge/plugin-fuses');
 const { FuseV1Options, FuseVersion } = require('@electron/fuses');
 
+const { execFileSync } = require('node:child_process');
+const path = require('node:path');
+
 module.exports = {
   packagerConfig: {
-    asar: {
-      unpack: "**/node_modules/{onnxruntime-node,sharp,@img}/**/*"
-    },
+    name: 'aycromo',
+    executableName: 'aycromo',
+    appBundleId: 'br.ufrpe.aycromo',
+    icon: 'build/icon', // a extensão (.ico, .icns, .png) é escolhida por plataforma
+    asar: true,
+    // Fica fora do asar, em resources/, para o motor Python conseguir ler:
+    // - scripts/: código-fonte e o executável do PyInstaller (scripts/bin/aycromo_engine/)
+    // - best-yolo11.pt: modelo padrão
+    // - datasets/: dataset interno usado pelo Benchmark (images/ + labels/)
     extraResource: [
-      "./src/scripts",
-      "./best-yolo11.pt"
+      './src/scripts',
+      './best-yolo11.pt',
+      './public/datasets',
     ],
     ignore: (file) => {
       if (!file) return false;
-      if (['/src', '/package.json'].includes(file)) return false;
+      if (file === '/package.json') return false;
       if (file.startsWith('/.vite')) return false;
       if (file.startsWith('/node_modules')) return false;
-      if (file.startsWith('/build')) return false;
-      // Ignora para não empacotar no asar, já que vai como extraResource
-      if (file.startsWith('/src/scripts')) return true;
-      if (file.endsWith('.pt') || file.endsWith('.onnx')) return true;
-      
-      if (file.startsWith('/src/') && !file.startsWith('/src/scripts')) return true;
-      if (/^\/(\.github|\.git|dist|out|runs)/.test(file)) return true;
-      if (/^\/[^\/]+\.(js|ts|mjs|json|md|yaml)$/.test(file) && file !== '/package.json') return true;
-      
-      return false;
+      // Só o ícone vai para dentro do app (usado pela janela no Linux/Windows).
+      if (file === '/build' || file === '/build/icon.png') return false;
+      return true;
     },
     osxSign: process.env.APPLE_ID ? {
       hardenedRuntime: true,
@@ -38,23 +41,55 @@ module.exports = {
       teamId: process.env.APPLE_TEAM_ID
     } : undefined,
   },
+  hooks: {
+    // Sem certificado da Apple, assina o .app de forma ad hoc. Sem isso, o macOS
+    // em Apple Silicon recusa abrir o app baixado ("está danificado"); com a
+    // assinatura ad hoc, basta abrir com clique direito > Abrir na primeira vez.
+    postPackage: async (forgeConfig, { platform, outputPaths }) => {
+      if (platform !== 'darwin' || process.env.APPLE_ID) return;
+      for (const outDir of outputPaths) {
+        const appPath = path.join(outDir, 'aycromo.app');
+        console.log(`[postPackage] Assinatura ad hoc: ${appPath}`);
+        execFileSync('codesign', ['--force', '--deep', '--sign', '-', appPath], { stdio: 'inherit' });
+      }
+    },
+  },
   rebuildConfig: {},
   makers: [
+    // Windows: versão portátil em .zip. O instalador .exe é gerado depois pelo
+    // Inno Setup (build/windows/aycromo.iss), porque o Setup.exe do Squirrel
+    // não comporta um pacote deste tamanho.
     {
       name: '@electron-forge/maker-zip',
       platforms: ['darwin', 'win32'],
     },
+    // Linux (Debian/Ubuntu): pacote .deb
     {
       name: '@electron-forge/maker-deb',
-      config: {},
+      platforms: ['linux'],
+      config: {
+        options: {
+          name: 'aycromo',
+          productName: 'Aycromo',
+          genericName: 'Análise de cromossomos',
+          description: 'Detecção, contagem e anotação de cromossomos em imagens de metáfase',
+          maintainer: 'Jorge Lima',
+          homepage: 'https://github.com/jorgelucasalima/aycromo-electron-front',
+          icon: 'build/icon-512.png',
+          categories: ['Science', 'Education'],
+        },
+      },
     },
-
+    // macOS: imagem de disco .dmg
     {
       name: '@electron-forge/maker-dmg',
+      platforms: ['darwin'],
       config: {
-        format: 'ULFO'
-      }
-    }
+        name: 'aycromo',
+        icon: 'build/icon.icns',
+        format: 'ULFO',
+      },
+    },
   ],
   plugins: [
     {
@@ -97,6 +132,7 @@ module.exports = {
       [FuseV1Options.EnableNodeCliInspectArguments]: false,
       [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true,
       [FuseV1Options.OnlyLoadAppFromAsar]: true,
+      resetAdHocDarwinSignature: true,
     }),
   ],
 };

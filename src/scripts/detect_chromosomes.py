@@ -24,9 +24,9 @@ def main():
         pass 
 
     try:
-        # Carrega o modelo
-        model = YOLO(model_path)
-        
+        # O modelo é carregado só dentro da TENTATIVA 1: se o arquivo for um
+        # ONNX que o Ultralytics não reconhece (ex.: Faster R-CNN), a exceção
+        # precisa cair no fallback ONNX abaixo, e não encerrar o script.
         results_dict = {}
 
         try:

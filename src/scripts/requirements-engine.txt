@@ -1,0 +1,11 @@
+# Dependências do motor de inferência do Aycromo (src/scripts/aycromo_engine.py).
+# O PyTorch é instalado à parte, no build.yml, para escolher a variante de CPU
+# em cada sistema operacional.
+#
+# A versão do Ultralytics é a mesma usada nos experimentos da dissertação.
+ultralytics==8.4.127
+onnxruntime
+opencv-python
+numpy
+pyyaml
+pyinstaller

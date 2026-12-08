@@ -4,15 +4,19 @@ Bem-vindo ao repositório oficial do Aycromo, um aplicativo desktop focado na de
 
 ## 📥 Download da Última Versão
 
-O aplicativo está disponível oficialmente para **Windows**. As versões são geradas automaticamente na nuvem para garantir a máxima segurança e integridade.
+Os instaladores são gerados automaticamente pelo GitHub Actions a cada atualização da branch `main` e publicados na release [**latest**](https://github.com/jorgelucasalima/aycromo-electron-front/releases/tag/latest). O motor de inferência (Python, PyTorch, Ultralytics e ONNX Runtime) já vem embutido: não é preciso instalar Python nem usar linha de comando.
 
-| Plataforma | Status do Lançamento | Link para Download |
+| Plataforma | Arquivo | Como instalar |
 | --- | --- | --- |
-| **🪟 Windows** | ✅ Disponível | [Baixar para Windows (ZIP)](https://github.com/jorgelucasalima/aycromo-electron-front/releases/tag/latest) |
+| **Windows 10/11 (64 bits)** | `aycromo-setup-*.exe` | Execute o instalador. Também há a versão portátil `aycromo-win32-x64-*.zip`: extraia e abra `aycromo.exe`. |
+| **Linux (Debian/Ubuntu, 64 bits)** | `aycromo_*_amd64.deb` | `sudo apt install ./aycromo_*_amd64.deb` e abra o Aycromo pelo menu de aplicativos. |
+| **macOS (Apple Silicon)** | `aycromo-*-arm64.dmg` | Abra o `.dmg` e arraste o Aycromo para Aplicativos. |
 
-> 💡 **Como rodar?**  
-> Clique no link acima. Você será direcionado para a página da **Última Versão**. Desça até o final da página (na seção **Assets**) e clique no arquivo correspondente (ex: `.zip` para Windows).
-> Após baixar, clique com o botão direito no arquivo `.zip`, escolha **"Extrair Tudo"**, abra a pasta extraída e dê dois cliques no arquivo `aycromo.exe` (não requer instalação!).
+> ⚠️ **macOS:** o app não é assinado com certificado da Apple. Na primeira vez, clique com o botão direito no Aycromo em Aplicativos e escolha **Abrir** (ou vá em *Ajustes do Sistema > Privacidade e Segurança > Abrir Mesmo Assim*).
+>
+> ⚠️ **Windows:** o SmartScreen pode avisar que o editor é desconhecido. Clique em **Mais informações > Executar assim mesmo**.
+
+A inferência roda na CPU, localmente; nenhuma imagem sai do computador.
 
 ---
 
@@ -36,10 +40,14 @@ Se você deseja rodar o projeto localmente:
    npm start
    ```
 
+Em desenvolvimento, o app chama `src/scripts/aycromo_engine.py` com o Python do sistema (ou o indicado na variável `AYCROMO_PYTHON`), que precisa ter as dependências de `src/scripts/requirements-engine.txt` e o PyTorch instalados.
+
 ### 📦 Compilação Local
-Caso precise gerar os instaladores na sua própria máquina (apenas recomendado para a plataforma em que você está operando atualmente):
+Os instaladores só podem ser gerados para o sistema em que você está, porque o motor Python é compilado pelo PyInstaller na própria máquina:
 ```bash
-npm run make:mac   # Compila pacote .zip e DMG para macOS
-npm run make:win   # Compila pacote .zip executável para Windows
-npm run make:linux # Compila pacote .deb para distribuições baseadas no Debian/Ubuntu
+pip install torch torchvision
+pip install -r src/scripts/requirements-engine.txt
+npm run build:python   # gera src/scripts/bin/aycromo_engine/
+
+npm run make       # .exe/.zip no Windows, .deb no Linux, .dmg/.zip no macOS
 ```

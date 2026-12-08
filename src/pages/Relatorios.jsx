@@ -52,7 +52,7 @@ export default function Relatorios() {
                         <HiOutlineClock className="text-indigo-500" size={28} />
                       </div>
                       <div>
-                        <h3 className="font-bold text-lg text-gray-800 capitalize">
+                        <h3 className="font-bold text-lg text-gray-800 first-letter:uppercase">
                           {new Date(rel.data).toLocaleDateString('pt-BR', { weekday: 'long', day:'2-digit', month:'long', year:'numeric' })} <span className="text-gray-400 text-sm font-medium ml-1">às {new Date(rel.data).toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'})}</span>
                         </h3>
                         <p className="text-sm font-medium text-gray-500 mt-1">Modelo Analítico: <span className="text-indigo-600 font-bold">{rel.modelo}</span></p>

@@ -282,7 +282,7 @@ export default function AnaliseCuradoria() {
   const totalBoxes = imagemAtual ? imagemAtual.boxes.length : 0;
 
   return (
-    <div className="h-screen flex flex-col pb-20 overflow-hidden">
+    <div className="h-full flex flex-col overflow-hidden">
       <div className="flex justify-between items-center mb-4 bg-white p-4 rounded-xl shadow-sm border border-gray-100">
         <h1 className="text-3xl font-bold bg-clip-text ">Laboratório de Análise</h1>
         <div className="flex gap-3">

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, dialog } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, nativeImage } from 'electron';
 import path from 'node:path';
 import started from 'electron-squirrel-startup';
 import { spawn } from 'child_process';
@@ -37,17 +37,31 @@ const createWindow = () => {
   });
 };
 
-const getScriptPath = (scriptName) => {
-  // Se for Windows e estiver empacotado, usamos o binário compilado pelo PyInstaller
-  if (app.isPackaged && process.platform === 'win32') {
-    const exeName = scriptName.replace('.py', '.exe');
-    return path.join(process.resourcesPath, 'scripts', 'bin', exeName);
+/**
+ * Motor de inferência (Python/Ultralytics).
+ *
+ * - App empacotado (Windows, Linux e macOS): usa o executável gerado pelo
+ *   PyInstaller em resources/scripts/bin/aycromo_engine/, que já traz Python,
+ *   PyTorch, Ultralytics e ONNX Runtime. O usuário não precisa instalar nada.
+ * - Desenvolvimento (npm start): roda src/scripts/aycromo_engine.py com o Python
+ *   do sistema, ou com o interpretador indicado em AYCROMO_PYTHON.
+ *
+ * Retorna { command, baseArgs } para o spawn: o subcomando (detect | benchmark)
+ * e os argumentos são acrescentados por quem chama.
+ */
+const getEngineCommand = () => {
+  const exeName = process.platform === 'win32' ? 'aycromo_engine.exe' : 'aycromo_engine';
+  const scriptsDir = app.isPackaged
+    ? path.join(process.resourcesPath, 'scripts')
+    : path.join(app.getAppPath(), 'src', 'scripts');
+
+  const binPath = path.join(scriptsDir, 'bin', 'aycromo_engine', exeName);
+  if (fs.existsSync(binPath)) {
+    return { command: binPath, baseArgs: [] };
   }
-  
-  if (app.isPackaged) {
-    return path.join(process.resourcesPath, 'scripts', scriptName);
-  }
-  return path.join(app.getAppPath(), 'src', 'scripts', scriptName);
+
+  const python = process.env.AYCROMO_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+  return { command: python, baseArgs: [path.join(scriptsDir, 'aycromo_engine.py')] };
 };
 
 const resolveModelPath = (modeloPath) => {
@@ -57,6 +71,56 @@ const resolveModelPath = (modeloPath) => {
     return path.join(process.resourcesPath, modeloPath);
   }
   return path.join(app.getAppPath(), modeloPath);
+};
+
+/**
+ * Datasets internos (ex.: 'datasets/yolo/images') vêm em resources/datasets no
+ * app empacotado e em public/datasets durante o desenvolvimento. Se o usuário
+ * escolher a pasta raiz de um dataset YOLO (com images/ e labels/ dentro),
+ * usa a subpasta images/.
+ */
+const resolveDatasetPath = (datasetPath) => {
+  let resolved = datasetPath;
+  if (!path.isAbsolute(datasetPath)) {
+    const candidates = app.isPackaged
+      ? [path.join(process.resourcesPath, datasetPath)]
+      : [path.join(app.getAppPath(), 'public', datasetPath), path.join(process.cwd(), 'public', datasetPath)];
+    resolved = candidates.find((p) => fs.existsSync(p)) || candidates[0];
+  }
+  const imagesSubdir = path.join(resolved, 'images');
+  if (fs.existsSync(imagesSubdir) && fs.statSync(imagesSubdir).isDirectory()) {
+    return imagesSubdir;
+  }
+  return resolved;
+};
+
+/**
+ * Dimensões reais da imagem, lidas no processo principal. A normalização YOLO
+ * das anotações depende delas e não pode usar o tamanho da imagem que por acaso
+ * está aberta na tela.
+ */
+const getImageSize = (imagePath, fallbackW, fallbackH) => {
+  try {
+    const size = nativeImage.createFromPath(imagePath).getSize();
+    if (size.width > 0 && size.height > 0) return size;
+  } catch (e) {
+    console.error(`[Anotações] Não foi possível ler o tamanho de ${imagePath}: ${e.message}`);
+  }
+  return { width: fallbackW, height: fallbackH };
+};
+
+const toYoloTxt = ({ path: imagePath, width, height, boxes }) => {
+  const size = getImageSize(imagePath, width, height);
+  let txtContent = "";
+  for (const box of boxes) {
+    // Formato YOLO: class x_center y_center w h (normalizado 0.0 a 1.0)
+    const x_center = (box.x + box.w / 2) / size.width;
+    const y_center = (box.y + box.h / 2) / size.height;
+    const w_norm = box.w / size.width;
+    const h_norm = box.h / size.height;
+    txtContent += `0 ${x_center.toFixed(6)} ${y_center.toFixed(6)} ${w_norm.toFixed(6)} ${h_norm.toFixed(6)}\n`;
+  }
+  return txtContent;
 };
 
 // --- IPC HANDLERS ---
@@ -191,17 +255,16 @@ ipcMain.handle('list-files', async (event, relativePath) => {
 ipcMain.handle('run-benchmark-metrics', async (event, data) => {
   const { modeloPath, datasetPath } = data;
   
-  const scriptPath = getScriptPath('benchmark.py');
   const finalModelPath = resolveModelPath(modeloPath);
+  const finalDatasetPath = resolveDatasetPath(datasetPath);
 
-  const isWindowsExe = scriptPath.endsWith('.exe');
-  const command = isWindowsExe ? scriptPath : (process.platform === 'win32' ? 'python' : 'python3');
-  const spawnArgs = isWindowsExe ? [finalModelPath, datasetPath] : [scriptPath, finalModelPath, datasetPath];
+  const { command, baseArgs } = getEngineCommand();
+  const spawnArgs = [...baseArgs, 'benchmark', finalModelPath, finalDatasetPath];
 
   console.log(`[Benchmark] Iniciando teste...`);
   console.log(` - Comando: ${command}`);
   console.log(` - Modelo (Resolvido): ${finalModelPath}`);
-  console.log(` - Dataset: ${datasetPath}`);
+  console.log(` - Dataset: ${finalDatasetPath}`);
 
   return new Promise((resolve, reject) => {
     const pythonProcess = spawn(command, spawnArgs);
@@ -213,12 +276,24 @@ ipcMain.handle('run-benchmark-metrics', async (event, data) => {
     pythonProcess.stderr.on('data', (d) => stderrData += d.toString());
 
     pythonProcess.on('close', (code) => {
-      // Procura o início do JSON na saída (pode haver logs antes)
-      const jsonStartIndex = stdoutData.indexOf('{');
+      // O benchmark.py delimita o resultado com ___JSON_START___ / ___JSON_END___
+      // (logs do Ultralytics podem vir antes). Sem os marcadores (ex.: erro
+      // impresso direto), cai no primeiro '{' até o último '}'.
+      const startMarker = '___JSON_START___';
+      const endMarker = '___JSON_END___';
+      let jsonString = null;
+      const markerStart = stdoutData.indexOf(startMarker);
+      const markerEnd = stdoutData.indexOf(endMarker);
+      if (markerStart !== -1 && markerEnd > markerStart) {
+        jsonString = stdoutData.substring(markerStart + startMarker.length, markerEnd).trim();
+      } else {
+        const first = stdoutData.indexOf('{');
+        const last = stdoutData.lastIndexOf('}');
+        if (first !== -1 && last > first) jsonString = stdoutData.substring(first, last + 1);
+      }
       
-      if (code === 0 && jsonStartIndex !== -1) {
+      if (code === 0 && jsonString) {
         try {
-          const jsonString = stdoutData.substring(jsonStartIndex);
           const metrics = JSON.parse(jsonString);
           console.log("[Benchmark] Sucesso:", metrics);
           resolve(metrics);
@@ -230,7 +305,7 @@ ipcMain.handle('run-benchmark-metrics', async (event, data) => {
         console.error("[Benchmark] Falha no script:", stderrData);
         // Retornamos um objeto de erro "suave" para o React tratar sem travar
         resolve({ 
-          error: `Erro no script (Código ${code}). Verifique se 'ultralytics' está instalado e se a pasta 'labels' existe ao lado da pasta 'images'.` 
+          error: `Erro no motor de inferência (código ${code}). Verifique se a pasta 'labels' existe ao lado da pasta 'images'. Detalhe: ${stderrData.trim().slice(-500)}` 
         });
       }
     });
@@ -248,18 +323,8 @@ ipcMain.handle('save-annotations', async (event, annotationsData) => {
   try {
     let savedCount = 0;
     for (const data of annotationsData) {
-      const { path: imagePath, width, height, boxes } = data;
-      
-      let txtContent = "";
-      for (const box of boxes) {
-        // Formato YOLO: class x_center y_center w h (normalizado 0.0 a 1.0)
-        const x_center = (box.x + box.w / 2) / width;
-        const y_center = (box.y + box.h / 2) / height;
-        const w_norm = box.w / width;
-        const h_norm = box.h / height;
-        
-        txtContent += `0 ${x_center.toFixed(6)} ${y_center.toFixed(6)} ${w_norm.toFixed(6)} ${h_norm.toFixed(6)}\n`;
-      }
+      const imagePath = data.path;
+      const txtContent = toYoloTxt(data);
       
       // Detecta estrutura yolo padrão (se tiver pasta images grava na labels correspondente)
       const dirName = path.dirname(imagePath);
@@ -303,16 +368,8 @@ ipcMain.handle('export-annotations', async (event, annotationsData) => {
     let savedCount = 0;
 
     for (const data of annotationsData) {
-      const { path: imagePath, width, height, boxes } = data;
-      
-      let txtContent = "";
-      for (const box of boxes) {
-        const x_center = (box.x + box.w / 2) / width;
-        const y_center = (box.y + box.h / 2) / height;
-        const w_norm = box.w / width;
-        const h_norm = box.h / height;
-        txtContent += `0 ${x_center.toFixed(6)} ${y_center.toFixed(6)} ${w_norm.toFixed(6)} ${h_norm.toFixed(6)}\n`;
-      }
+      const imagePath = data.path;
+      const txtContent = toYoloTxt(data);
       
       const baseName = path.basename(imagePath, path.extname(imagePath));
       const txtPath = path.join(saveDir, `${baseName}.txt`);
@@ -331,12 +388,10 @@ ipcMain.handle('export-annotations', async (event, annotationsData) => {
 // Carrega arquivos .pt, .onnx nativamente com resize dinâmico
 function runPythonInference(modeloPath, imagens) {
   return new Promise((resolve, reject) => {
-    const scriptPath = getScriptPath('detect_chromosomes.py');
     const finalModelPath = resolveModelPath(modeloPath);
 
-    const isWindowsExe = scriptPath.endsWith('.exe');
-    const command = isWindowsExe ? scriptPath : (process.platform === 'win32' ? 'python' : 'python3');
-    const spawnArgs = isWindowsExe ? [finalModelPath, ...imagens] : [scriptPath, finalModelPath, ...imagens];
+    const { command, baseArgs } = getEngineCommand();
+    const spawnArgs = [...baseArgs, 'detect', finalModelPath, ...imagens];
 
     const pythonProcess = spawn(command, spawnArgs);
 

@@ -1,0 +1,7 @@
+numpy
+pytest
+pycocotools
+opencv-python-headless
+onnx
+onnxruntime
+pyyaml

@@ -90,3 +90,15 @@ typings/
 
 # Electron-Forge
 out/
+
+__pycache__/
+.pytest_cache/
+
+# Motor Python (PyInstaller)
+src/scripts/bin/
+build/pyinstaller-work/
+__pycache__/
+*.pyc
+
+# Cache gerado pelo Ultralytics ao validar o dataset
+public/datasets/**/labels.cache
