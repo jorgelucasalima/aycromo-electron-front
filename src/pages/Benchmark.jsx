@@ -95,7 +95,7 @@ export default function Benchmark() {
   };
 
   return (
-    <div className="p-4 min-h-screen pb-20">
+    <div className="p-4 pb-20">
       <h1 className="text-4xl font-extrabold text-gray-900 mb-8">Benchmark</h1>
 
       {/* --- SEÇÃO 1: CONFIGURAÇÃO --- */}
@@ -188,7 +188,7 @@ export default function Benchmark() {
               ) : (
                 [...resultados].sort((a,b) => (disponivel(b.map50) ? b.map50 : -1) - (disponivel(a.map50) ? a.map50 : -1)).map((res, idx) => (
                   <tr key={idx} className="hover:bg-gray-50">
-                    <td className="font-bold">{res.name} {idx===0 && disponivel(res.map50) && 'Melhor'}</td>
+                    <td className="font-bold">{res.name} {idx===0 && resultados.length > 1 && disponivel(res.map50) && <span className="ml-2 text-xs font-semibold bg-green-100 text-green-700 border border-green-200 px-2 py-0.5 rounded">Melhor mAP@50</span>}</td>
                     <Celula valor={fmtPct(res.map50)} motivo={res.unavailable_reason} className="text-green-600 font-bold" />
                     <Celula valor={fmtPct(res.map5095)} motivo={res.unavailable_reason} className="text-green-600" />
                     <Celula valor={fmtNum(res.precision)} motivo={res.unavailable_reason} />
