@@ -1,0 +1,22 @@
+name: Testes Python (métricas do benchmark)
+
+on:
+  push:
+    branches: [ main, master ]
+    paths: [ 'src/scripts/**', 'tests/python/**', '.github/workflows/python-tests.yml' ]
+  pull_request:
+    paths: [ 'src/scripts/**', 'tests/python/**', '.github/workflows/python-tests.yml' ]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    - name: Instalar dependências
+      run: pip install -r tests/python/requirements.txt
+    - name: Rodar testes
+      run: python -m pytest tests/python -v

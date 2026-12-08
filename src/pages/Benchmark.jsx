@@ -5,6 +5,20 @@ const DATASETS_ESTATICOS = [
   { id: 'ds-interno', name: 'Dataset Interno (Padrão)', path: 'datasets/yolo/images', type: 'local' },
 ];
 
+// Métrica ausente (null/undefined) aparece como "Não disponível", nunca como número.
+const disponivel = (v) => typeof v === 'number' && Number.isFinite(v);
+const fmtPct = (v) => (disponivel(v) ? `${(v * 100).toFixed(2)}%` : null);
+const fmtNum = (v) => (disponivel(v) ? v.toFixed(4) : null);
+
+function Celula({ valor, motivo, className = '' }) {
+  if (valor !== null) return <td className={className}>{valor}</td>;
+  return (
+    <td className="text-gray-400 italic" title={motivo || 'Métrica não disponível'}>
+      Não disponível
+    </td>
+  );
+}
+
 export default function Benchmark() {
   // --- ESTADOS DE CONFIGURAÇÃO ---
   const [modelos, setModelos] = useState([{ id: 'yolo-base', name: 'YOLO v11 (Padrão)', path: 'best-yolo11.pt', framework: 'YOLO' }]);
@@ -59,6 +73,9 @@ export default function Benchmark() {
       });
 
       if (metricas.error) throw new Error(metricas.error);
+      if (metricas.unavailable_reason) {
+        setLogs(prev => [...prev, `Métricas não disponíveis para ${modelo.name}: ${metricas.unavailable_reason}`]);
+      }
       
       // Atualiza ou insere o resultado para montarmos a tabela comparativa um por vez
       setResultados(prev => {
@@ -158,7 +175,8 @@ export default function Benchmark() {
             <thead className="bg-gray-100">
               <tr>
                 <th>Modelo</th>
-                <th>mAP (50%)</th>
+                <th>mAP@50</th>
+                <th>mAP@50:95</th>
                 <th>Precisão</th>
                 <th>Recall</th>
                 <th>Velocidade</th>
@@ -166,15 +184,16 @@ export default function Benchmark() {
             </thead>
             <tbody>
               {resultados.length === 0 ? (
-                <tr><td colSpan="5" className="text-center py-8 text-gray-400">Nenhum teste executado ainda.</td></tr>
+                <tr><td colSpan="6" className="text-center py-8 text-gray-400">Nenhum teste executado ainda.</td></tr>
               ) : (
-                [...resultados].sort((a,b) => (b.map50 || 0) - (a.map50 || 0)).map((res, idx) => (
+                [...resultados].sort((a,b) => (disponivel(b.map50) ? b.map50 : -1) - (disponivel(a.map50) ? a.map50 : -1)).map((res, idx) => (
                   <tr key={idx} className="hover:bg-gray-50">
-                    <td className="font-bold">{res.name} {idx===0 && 'Melhor'}</td>
-                    <td className="text-green-600 font-bold">{(res.map50 * 100).toFixed(1)}%</td>
-                    <td>{res.precision}</td>
-                    <td>{res.recall}</td>
-                    <td>{res.speed} ms</td>
+                    <td className="font-bold">{res.name} {idx===0 && disponivel(res.map50) && 'Melhor'}</td>
+                    <Celula valor={fmtPct(res.map50)} motivo={res.unavailable_reason} className="text-green-600 font-bold" />
+                    <Celula valor={fmtPct(res.map5095)} motivo={res.unavailable_reason} className="text-green-600" />
+                    <Celula valor={fmtNum(res.precision)} motivo={res.unavailable_reason} />
+                    <Celula valor={fmtNum(res.recall)} motivo={res.unavailable_reason} />
+                    <Celula valor={disponivel(res.speed) ? `${res.speed} ms` : null} />
                   </tr>
                 ))
               )}

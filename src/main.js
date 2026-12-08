@@ -213,12 +213,24 @@ ipcMain.handle('run-benchmark-metrics', async (event, data) => {
     pythonProcess.stderr.on('data', (d) => stderrData += d.toString());
 
     pythonProcess.on('close', (code) => {
-      // Procura o início do JSON na saída (pode haver logs antes)
-      const jsonStartIndex = stdoutData.indexOf('{');
+      // O benchmark.py delimita o resultado com ___JSON_START___ / ___JSON_END___
+      // (logs do Ultralytics podem vir antes). Sem os marcadores (ex.: erro
+      // impresso direto), cai no primeiro '{' até o último '}'.
+      const startMarker = '___JSON_START___';
+      const endMarker = '___JSON_END___';
+      let jsonString = null;
+      const markerStart = stdoutData.indexOf(startMarker);
+      const markerEnd = stdoutData.indexOf(endMarker);
+      if (markerStart !== -1 && markerEnd > markerStart) {
+        jsonString = stdoutData.substring(markerStart + startMarker.length, markerEnd).trim();
+      } else {
+        const first = stdoutData.indexOf('{');
+        const last = stdoutData.lastIndexOf('}');
+        if (first !== -1 && last > first) jsonString = stdoutData.substring(first, last + 1);
+      }
       
-      if (code === 0 && jsonStartIndex !== -1) {
+      if (code === 0 && jsonString) {
         try {
-          const jsonString = stdoutData.substring(jsonStartIndex);
           const metrics = JSON.parse(jsonString);
           console.log("[Benchmark] Sucesso:", metrics);
           resolve(metrics);
