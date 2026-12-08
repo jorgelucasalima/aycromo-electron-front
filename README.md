@@ -8,7 +8,7 @@ Os instaladores são gerados automaticamente pelo GitHub Actions a cada atualiza
 
 | Plataforma | Arquivo | Como instalar |
 | --- | --- | --- |
-| **Windows 10/11 (64 bits)** | `aycromo-setup.exe` | Execute o instalador. Também há a versão portátil `aycromo-win32-x64-*.zip`: extraia e abra `aycromo.exe`. |
+| **Windows 10/11 (64 bits)** | `aycromo-setup-*.exe` | Execute o instalador. Também há a versão portátil `aycromo-win32-x64-*.zip`: extraia e abra `aycromo.exe`. |
 | **Linux (Debian/Ubuntu, 64 bits)** | `aycromo_*_amd64.deb` | `sudo apt install ./aycromo_*_amd64.deb` e abra o Aycromo pelo menu de aplicativos. |
 | **macOS (Apple Silicon)** | `aycromo-*-arm64.dmg` | Abra o `.dmg` e arraste o Aycromo para Aplicativos. |
 

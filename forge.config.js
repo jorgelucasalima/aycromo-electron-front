@@ -56,19 +56,9 @@ module.exports = {
   },
   rebuildConfig: {},
   makers: [
-    // Windows: instalador Setup.exe (Squirrel) e versão portátil em .zip
-    {
-      name: '@electron-forge/maker-squirrel',
-      platforms: ['win32'],
-      config: {
-        name: 'aycromo',
-        authors: 'Jorge Lima',
-        description: 'Detecção, contagem e anotação de cromossomos em imagens de metáfase',
-        setupIcon: 'build/icon.ico',
-        setupExe: 'aycromo-setup.exe',
-        noMsi: true,
-      },
-    },
+    // Windows: versão portátil em .zip. O instalador .exe é gerado depois pelo
+    // Inno Setup (build/windows/aycromo.iss), porque o Setup.exe do Squirrel
+    // não comporta um pacote deste tamanho.
     {
       name: '@electron-forge/maker-zip',
       platforms: ['darwin', 'win32'],
