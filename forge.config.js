@@ -85,7 +85,8 @@ module.exports = {
       name: '@electron-forge/maker-dmg',
       platforms: ['darwin'],
       config: {
-        name: 'aycromo',
+        // Mesmo nome do .dmg antigo da release "latest", para o novo substituí-lo.
+        name: `aycromo-${require('./package.json').version}-${process.arch}`,
         icon: 'build/icon.icns',
         format: 'ULFO',
       },
