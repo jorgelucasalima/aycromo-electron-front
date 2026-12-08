@@ -10,6 +10,13 @@ const disponivel = (v) => typeof v === 'number' && Number.isFinite(v);
 const fmtPct = (v) => (disponivel(v) ? `${(v * 100).toFixed(2)}%` : null);
 const fmtNum = (v) => (disponivel(v) ? v.toFixed(4) : null);
 
+// Destaca o melhor modelo só quando há mais de um resultado e a maior mAP@50
+// (com 4 casas) não está empatada.
+const unicoMelhor = (lista) => {
+  const vals = lista.map((r) => r.map50).filter(disponivel).map((v) => Number(v.toFixed(4))).sort((a, b) => b - a);
+  return vals.length > 1 && vals[0] > vals[1];
+};
+
 function Celula({ valor, motivo, className = '' }) {
   if (valor !== null) return <td className={className}>{valor}</td>;
   return (
@@ -54,7 +61,7 @@ export default function Benchmark() {
     if (!modeloAtivo) return alert("Selecione um modelo primeiro.");
     
     setProcessing(true);
-    setLogs([]);
+    // O log é mantido entre execuções para mostrar a sequência de modelos testados.
     setProgresso(0);
 
     const modelo = modeloAtivo;
@@ -188,7 +195,7 @@ export default function Benchmark() {
               ) : (
                 [...resultados].sort((a,b) => (disponivel(b.map50) ? b.map50 : -1) - (disponivel(a.map50) ? a.map50 : -1)).map((res, idx) => (
                   <tr key={idx} className="hover:bg-gray-50">
-                    <td className="font-bold">{res.name} {idx===0 && resultados.length > 1 && disponivel(res.map50) && <span className="ml-2 text-xs font-semibold bg-green-100 text-green-700 border border-green-200 px-2 py-0.5 rounded">Melhor mAP@50</span>}</td>
+                    <td className="font-bold">{res.name} {idx===0 && unicoMelhor(resultados) && <span className="ml-2 text-xs font-semibold bg-green-100 text-green-700 border border-green-200 px-2 py-0.5 rounded">Melhor mAP@50</span>}</td>
                     <Celula valor={fmtPct(res.map50)} motivo={res.unavailable_reason} className="text-green-600 font-bold" />
                     <Celula valor={fmtPct(res.map5095)} motivo={res.unavailable_reason} className="text-green-600" />
                     <Celula valor={fmtNum(res.precision)} motivo={res.unavailable_reason} />
